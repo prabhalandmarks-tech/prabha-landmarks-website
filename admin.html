@@ -1,1 +1,85 @@
-
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prabha Landmarks Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--navy:#0a1a33;--gold:#c9a24b;--bg:#f7f5ef}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--navy);font:15px Arial,sans-serif}
+header{background:var(--navy);color:white;padding:20px;border-bottom:3px solid var(--gold)}
+main{max-width:950px;margin:24px auto;padding:0 14px}.card{background:white;padding:20px;border-radius:10px;margin:15px 0}
+input,select,textarea{width:100%;padding:11px;margin:7px 0 13px;border:1px solid #ccc;border-radius:6px}
+button{padding:11px 16px;background:var(--gold);border:0;border-radius:6px;font-weight:bold;color:var(--navy)}
+.hidden{display:none}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.full{grid-column:1/-1}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #ddd}
+.wrap{overflow:auto}.msg{overflow-wrap:anywhere}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.tab{background:white;border:1px solid #ddd}.active{background:var(--navy);color:white}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.full{grid-column:auto}}
+</style></head>
+<body><header><h2>PRABHA LANDMARKS</h2><small>PROPERTY MANAGEMENT COMPANY · ADMIN</small></header>
+<main>
+<section id="login" class="card"><h2>Admin Login</h2>
+<form id="loginForm"><label>Email</label><input id="email" type="email" value="prabhalandmarks@gmail.com" required>
+<label>Password</label><input id="password" type="password" required><button>Sign in</button></form><p id="loginMsg" class="msg"></p>
+<p><small>Setup: replace Supabase URL and Publishable Key placeholders in this file. Never use a service_role/secret key here.</small></p></section>
+<section id="dashboard" class="hidden">
+<div class="card"><h2>Admin Dashboard</h2><span id="adminEmail"></span> <button id="logout">Log out</button></div>
+<nav class="tabs"><button class="tab active" data-tab="list">Properties</button><button class="tab" data-tab="add">Add property</button><button class="tab" data-tab="leads">Leads</button></nav>
+<section id="listTab" class="card"><h3>Property listings</h3><button id="refresh">Refresh</button><div class="wrap"><table><thead><tr><th>Title</th><th>Location</th><th>Price</th><th>Status</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section id="addTab" class="card hidden"><h3>Add property</h3><form id="propertyForm" class="grid">
+<div><label>Title *</label><input id="title" required></div>
+<div><label>Property type *</label><select id="type" required><option value="">Select</option><option>Apartment</option><option>Independent House</option><option>Villa</option><option>Plot</option><option>Commercial</option><option>Agricultural Land</option></select></div>
+<div><label>Listing type *</label><select id="listing" required><option value="">Select</option><option>Sale</option><option>Resale</option><option>Rent</option><option>Lease</option></select></div>
+<div><label>Location *</label><input id="location" required></div>
+<div><label>Price (₹) *</label><input id="price" type="number" required></div>
+<div><label>Area *</label><input id="area" type="number" required></div>
+<div><label>Area unit</label><select id="unit"><option>sq.ft</option><option>sq.yd</option><option>acres</option><option>cents</option></select></div>
+<div><label>Owner name</label><input id="owner"></div>
+<div><label>Owner phone</label><input id="phone"></div>
+<div class="full"><label>Description</label><textarea id="description"></textarea></div>
+<div class="full"><label>Photos</label><input id="photos" type="file" accept="image/*" multiple></div>
+<div class="full"><button>Save property</button><p id="saveMsg" class="msg"></p></div>
+</form></section>
+<section id="leadsTab" class="card hidden"><h3>Customer leads</h3><div class="wrap"><table><thead><tr><th>Name</th><th>Phone</th><th>Message</th></tr></thead><tbody id="leadRows"></tbody></table></div></section>
+</section></main>
+<script>
+const SUPABASE_URL="https://YOUR_PROJECT_REF.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="YOUR_SUPABASE_PUBLISHABLE_KEY";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+const $=id=>document.getElementById(id);
+const safe=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function loginAdmin(){
+ $("loginMsg").textContent="Signing in...";
+ const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+ if(error){$("loginMsg").textContent=error.message;return;}
+ const {data:role,error:re}=await db.from("user_roles").select("role").eq("user_id",data.user.id).maybeSingle();
+ if(re||role?.role!=="admin"){await db.auth.signOut();$("loginMsg").textContent="Admin access not authorised.";return;}
+ $("login").classList.add("hidden");$("dashboard").classList.remove("hidden");$("adminEmail").textContent=data.user.email;loadAll();
+}
+$("loginForm").onsubmit=e=>{e.preventDefault();loginAdmin();};
+$("logout").onclick=async()=>{await db.auth.signOut();location.reload();};
+async function loadAll(){await loadProperties();await loadLeads();}
+async function loadProperties(){
+ const {data,error}=await db.from("properties").select("id,title,location,price,approval_status").order("created_at",{ascending:false});
+ if(error){$("rows").innerHTML="<tr><td colspan='5'>"+safe(error.message)+"</td></tr>";return;}
+ $("rows").innerHTML=(data||[]).map(p=>`<tr><td>${safe(p.title)}</td><td>${safe(p.location)}</td><td>₹${Number(p.price||0).toLocaleString("en-IN")}</td><td>${safe(p.approval_status||"pending")}</td><td><button onclick="setStatus(${p.id},'approved')">Approve</button> <button onclick="setStatus(${p.id},'rejected')">Reject</button></td></tr>`).join("")||"<tr><td colspan='5'>No properties yet</td></tr>";
+}
+async function setStatus(id,status){const {error}=await db.from("properties").update({approval_status:status}).eq("id",id);if(error)alert(error.message);else loadProperties();}
+async function loadLeads(){
+ const {data,error}=await db.from("leads").select("*").order("created_at",{ascending:false}).limit(200);
+ if(error){$("leadRows").innerHTML="<tr><td colspan='3'>"+safe(error.message)+"</td></tr>";return;}
+ $("leadRows").innerHTML=(data||[]).map(l=>`<tr><td>${safe(l.name||l.customer_name)}</td><td>${safe(l.phone||l.customer_phone)}</td><td>${safe(l.message||l.notes)}</td></tr>`).join("")||"<tr><td colspan='3'>No leads yet</td></tr>";
+}
+$("refresh").onclick=loadAll;
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));["list","add","leads"].forEach(t=>$(t+"Tab").classList.toggle("hidden",t!==b.dataset.tab));});
+$("propertyForm").onsubmit=async e=>{
+ e.preventDefault();$("saveMsg").textContent="Saving...";
+ try{
+  const urls=[];
+  for(const f of $("photos").files){const path=Date.now()+"-"+Math.random().toString(36).slice(2)+"-"+f.name.replace(/[^a-zA-Z0-9._-]/g,"-");const {error}=await db.storage.from("property-images").upload(path,f,{contentType:f.type});if(error)throw error;urls.push(db.storage.from("property-images").getPublicUrl(path).data.publicUrl);}
+  const row={title:$("title").value,property_type:$("type").value,listing_type:$("listing").value,location:$("location").value,price:Number($("price").value),area:Number($("area").value),area_unit:$("unit").value,owner_name:$("owner").value,owner_phone:$("phone").value,description:$("description").value,approval_status:"pending",image_urls:urls};
+  const {error}=await db.from("properties").insert(row);if(error)throw error;$("propertyForm").reset();$("saveMsg").textContent="Property saved as pending.";loadProperties();
+ }catch(err){$("saveMsg").textContent=err.message;}
+};
+</script></body></html>

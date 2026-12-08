@@ -44,8 +44,8 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;bor
 <section id="leadsTab" class="card hidden"><h3>Customer leads</h3><div class="wrap"><table><thead><tr><th>Name</th><th>Phone</th><th>Message</th></tr></thead><tbody id="leadRows"></tbody></table></div></section>
 </section></main>
 <script>
-const SUPABASE_URL="https://YOUR_PROJECT_REF.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY="YOUR_SUPABASE_PUBLISHABLE_KEY";
+const SUPABASE_URL="https://ggrftnjezlueczylcqbt.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_0RWlaHm4jMFUE8s0axb0lw_ddgXtkUo";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
 const $=id=>document.getElementById(id);
 const safe=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
